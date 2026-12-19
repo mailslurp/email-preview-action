@@ -2,7 +2,19 @@
 
 A GitHub Action that renders your built emails on real email clients and devices with [MailSlurp device previews](https://www.mailslurp.com/docs/device-renders/), checks every link and image with [Email Audit](https://www.mailslurp.com/docs/email-audit/), and posts the screenshots to the pull request.
 
-It's meant for the emails your code sends: sign-up confirmations, password resets, receipts and notifications built with React Email, MJML, Maizzle or plain HTML. A template change that looks right in your browser can lose its button in classic Outlook or become unreadable in dark mode on an iPhone. The action shows each client's screenshot next to the change, before it merges.
+[Setup guide](https://www.mailslurp.com/docs/email-preview-action/) · [Worked example](https://www.mailslurp.com/blog/github-actions-email-previews/) · [Download a sample workflow and email](https://www.mailslurp.com/downloads/email-preview-action.zip)
+
+![MailSlurp email previews across devices](https://raw.githubusercontent.com/mailslurp/email-preview-action/master/assets/preview.png)
+
+## What reviewers see
+
+These two screenshots came from a run of the same React Email password reset template. Both checks passed. Outlook squared off the corners of the button. Reviewers can see that the full label, expiry and fallback link still fit.
+
+| Gmail on the web | Classic Outlook on Windows |
+| --- | --- |
+| [![Gmail web screenshot](https://raw.githubusercontent.com/mailslurp/email-preview-action/master/assets/gmail_chromium_web.png)](https://raw.githubusercontent.com/mailslurp/email-preview-action/master/assets/gmail_chromium_web.png) | [![Classic Outlook screenshot](https://raw.githubusercontent.com/mailslurp/email-preview-action/master/assets/outlook_classic_windows.png)](https://raw.githubusercontent.com/mailslurp/email-preview-action/master/assets/outlook_classic_windows.png) |
+
+## Features
 
 For each `.html` or `.eml` file, the action:
 
@@ -16,7 +28,7 @@ The screenshots are for a person to review. The action fails on problems a scree
 
 ## Use it
 
-Build your templates, then point the action at the built files:
+Build your templates, then point the action at the finished files. Set the repository secret `MAILSLURP_API_KEY` for an account with device previews. The example keeps sharing off. To include thumbnails in comments, enable `share-link` only for content you can share with anyone who has the link.
 
 ```yaml
 name: Email previews
@@ -32,6 +44,7 @@ permissions:
 
 jobs:
   preview:
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -46,6 +59,7 @@ jobs:
         with:
           api-key: ${{ secrets.MAILSLURP_API_KEY }}
           files: emails/out/*.html
+          share-link: false
       - uses: actions/upload-artifact@v4
         if: always()
         with:
