@@ -1,5 +1,5 @@
 name: MailSlurp email device previews
-description: Render built HTML or EML emails on real email clients and devices, check links and images with Email Audit, and post the screenshots to the pull request.
+description: Preview HTML and EML emails in real email clients, check links and images, and post screenshots on pull requests.
 author: MailSlurp
 branding:
   icon: mail
