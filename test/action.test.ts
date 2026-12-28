@@ -149,6 +149,8 @@ test('renders HTML and EML files, writes outputs and the summary, and creates th
   assert.equal(code, 0);
   const imports = services.calls.filter(call => call.url.includes('/emails/device-previews/import'));
   assert.equal(imports.length, 2);
+  const signed = services.calls.filter(c => c.url.startsWith('https://storage.example/'));
+  assert.ok(signed.length > 0 && signed.every(c => !c.headers['x-api-key']));
   assert.ok(imports.every(call => call.headers['x-api-key'] === 'test-api-key'));
   const htmlImport = imports.find(call => call.url.endsWith('/import/html'))!;
   assert.equal(htmlImport.body.subject, 'Confirm your email address');
@@ -239,4 +241,28 @@ test('version group updates the PR with advisory changes and no public screensho
   assert.equal(services.calls.some(c=>c.url.endsWith('/share-links')),false);
   assert.equal(readOutputs(path.join(dir,'outputs.txt'))['share-url'],'');
   assert.match(fs.readFileSync(path.join(dir,'email-previews/report.json'),'utf8'),/sourceChanges/);
+});
+
+test('downloads a private relative capture only from the API and never forwards the key', async t => {
+  t.mock.method(console, 'log', () => {});
+  const dir = workspace({'emails/receipt.html':'<html>Receipt</html>'});
+  const services = fakeServices();
+  const image = '/emails/device-previews/run-1/screenshots/run-1-s1/image';
+  let downloads = 0;
+  const request: typeof fetch = async (input, init) => {
+    if (String(input) === 'https://api.mailslurp.com' + image) {
+      assert.equal(new Headers(init?.headers).get('x-api-key'), 'test-api-key');
+      assert.equal(init?.redirect, 'error');
+      downloads++;
+      return new Response(PNG);
+    }
+    const response = await services.fetchImpl(input, init);
+    if (!String(input).endsWith('/results')) return response;
+    const result = await response.json();
+    result.screenshots[0].accessUrl = image;
+    return Response.json(result);
+  };
+  const exit = await runAction(actionEnv(dir, { files:'emails/*.html', 'share-link':'false' }), {fetch:request, cwd:dir});
+  assert.equal(downloads, 1);
+  assert.equal(exit, 0);
 });

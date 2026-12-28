@@ -71,7 +71,7 @@ export async function previewEmails(emails: EmailFile[], options: PreviewOptions
       const results = await waitForResults(previews, start, deadline, options);
 
       const folder = path.join(options.outputDir, folders.get(start.email.file)!);
-      const files = await downloadScreenshots(results, folder, options.fetch ?? fetch);
+      const files = await downloadScreenshots(results, folder, options.apiKey, options.fetch ?? fetch);
       const share = options.shareLink ? await createShareLink(previews, start, options) : null;
       const shareToken = share ? tokenFromShareUrl(share.url) : null;
       rows = results.targets.map(target => {
@@ -170,7 +170,7 @@ async function waitForResults(previews: DevicePreviewsControllerApi, start: Star
 }
 
 // Save each target's primary screenshot. The access URLs are signed, so no API key is sent.
-async function downloadScreenshots(results: DevicePreviewRunResultsDto, dir: string, fetchImpl: typeof fetch): Promise<Map<string, string>> {
+async function downloadScreenshots(results: DevicePreviewRunResultsDto, dir: string, apiKey: string, fetchImpl: typeof fetch): Promise<Map<string, string>> {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'results.json'), JSON.stringify(results, null, 2));
   const files = new Map<string, string>();
@@ -178,7 +178,16 @@ async function downloadScreenshots(results: DevicePreviewRunResultsDto, dir: str
     const shot = results.screenshots.find(s => s.screenshotId === target.primaryScreenshotId)
       ?? results.screenshots.find(s => s.targetId === target.id);
     if (!shot?.accessUrl) continue;
-    const response = await fetchImpl(shot.accessUrl, { signal: AbortSignal.timeout(60_000) });
+    // The API can return an authenticated image route or a signed storage URL.
+    // Never give a storage host (or a redirect) the account key.
+    const relative = `/emails/device-previews/${results.run.runId}/screenshots/${shot.screenshotId}/image`;
+    const authenticated = shot.accessUrl === relative
+      && /^[a-zA-Z0-9-]+$/.test(results.run.runId) && /^[a-zA-Z0-9-]+$/.test(shot.screenshotId);
+    const response = authenticated
+      ? await fetchImpl('https://api.mailslurp.com' + relative, {
+          headers: { 'x-api-key': apiKey }, redirect: 'error', signal: AbortSignal.timeout(60_000),
+        })
+      : await fetchImpl(shot.accessUrl, { signal: AbortSignal.timeout(60_000) });
     if (!response.ok) continue;
     // Client profiles are unique within a run and already include _dark for dark mode.
     const name = `${(target.clientProfile || target.id).replace(/[^a-z0-9_-]+/gi, '_').toLowerCase()}.png`;
